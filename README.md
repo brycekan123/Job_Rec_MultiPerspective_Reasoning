@@ -111,3 +111,7 @@
 - i.e., applications that were actively submitted or evaluated.
 - `Columns: user_id, job_id, raw_match_score, label_pref, label_qual`
 
+| label_pref | label_qual | count  | percentage  |
+|------------|------------|--------|------------|
+| 1          | 0          | 22364  | 99.554843% |
+| 1          | 1          | 100    | 0.445157%  |
