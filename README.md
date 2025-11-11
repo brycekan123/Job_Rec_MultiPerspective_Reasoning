@@ -96,10 +96,10 @@
 - Represents the user’s preference perspective toward job applications.
 - `Columns: user_id, job1, job2, label1, label2, score1, score2`
 
-## D_interactions.csv
+## D_items.csv
 - Contains all applicants for each job, capturing the job’s perspective in the matching process.
 - The applicant with the highest raw_match_score is marked as label_qual = 1, representing the job’s preferred candidate for interview.
-- `Columns: job_id, iusers, raw_match_score, max_user, max_score`
+- `Columns: job_id, users, raw_match_score, max_user, max_score`
 
 ## D_full.csv
 - Generates comprehensive dataset across all users and jobs
