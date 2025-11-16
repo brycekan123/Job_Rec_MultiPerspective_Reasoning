@@ -39,7 +39,7 @@
 ### 9. Threshold and Label
 	python3 9_convert_results_to_labels.py --input results.csv --output labeled.csv
 
-### 10. Generate Final Datasets
+### 10. Generate Label_pref and Label_qual Datasets
 	python3 10_fullsplit.py
 ### 11. Reserve GPU+Use BERT to generate embeddings for all users and items into .npy file for later and split data into 4 ways: Label_pref and Label_qual with and without text and
 	python3 BERT_4CSVs.py
