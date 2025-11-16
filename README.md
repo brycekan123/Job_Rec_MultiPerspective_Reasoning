@@ -41,14 +41,11 @@
 
 ### 10. Generate Final Datasets
 	python3 10_fullsplit.py
-### 11. BERT_4CSVs.py
-- Reserve GPU
-- Use BERT to generate embeddings for all users and items into .npy file for later and split data into 4 ways: Label_pref and Label_qual with and without text and
+### 11. Reserve GPU+Use BERT to generate embeddings for all users and items into .npy file for later and split data into 4 ways: Label_pref and Label_qual with and without text and
 	python3 BERT_4CSVs.py
-### 12. 12_multihotencodingPERCSV.py
-- do this for all 4 csvs to multihot encode
-- python3 12_multihotencodingPERCSV.py --input label_pref_no_text.csv
 
+### 12. Multihot Encode all 4 csvs 
+	python3 12_multihotencodingPERCSV.py --input label_pref_no_text.csv
 
 #### Outputs
 - D_users.csv
