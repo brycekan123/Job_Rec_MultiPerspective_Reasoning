@@ -1,85 +1,145 @@
 import pandas as pd
+from sentence_transformers import SentenceTransformer
+import numpy as np
+import os
 
-# Read the three CSV files
-d_full = pd.read_csv('./data/d_full.csv')
-final_users = pd.read_csv('./data/Final_users.csv')
-final_items = pd.read_csv('./data/Final_items.csv')
+# ======================
+# SETTINGS
+# ======================
+USERS_FILE = 'Final_users.csv'
+ITEMS_FILE = 'Final_items.csv'
+D_FULL_FILE = 'd_full.csv'
+OUTPUT_FOLDER = 'datasets_output'
+EMBEDDING_FOLDER = 'embeddings_npy_combined'
+os.makedirs(OUTPUT_FOLDER, exist_ok=True)
+os.makedirs(EMBEDDING_FOLDER, exist_ok=True)
 
-# Strip whitespace from column names (common CSV issue)
-d_full.columns = d_full.columns.str.strip()
-final_users.columns = final_users.columns.str.strip()
-final_items.columns = final_items.columns.str.strip()
+USER_COLUMNS = ['student_llm_output', 'proj_1', 'proj_2', 'proj_3', 'extrac_1', 'extrac_2']
+ITEM_COLUMN = 'job_llm_output'
+TEXT_COLUMNS = USER_COLUMNS + [ITEM_COLUMN]
+EMBEDDING_DIM = 768  # mpnet-base dimension
 
-# Rename student_id to user_id in Final_users for consistency
-final_users = final_users.rename(columns={'student_id': 'user_id'})
+# ======================
+# PERMANENTLY RENAME student_id -> user_id
+# ======================
+for file in [USERS_FILE, D_FULL_FILE]:
+    df = pd.read_csv(file)
+    if 'student_id' in df.columns:
+        df.rename(columns={'student_id': 'user_id'}, inplace=True)
+        df.to_csv(file, index=False)
+        print(f"Updated {file}: 'student_id' -> 'user_id'")
+    else:
+        print(f"No 'student_id' column in {file}, nothing changed.")
 
-# Merge d_full with Final_users on user_id
-merged = pd.merge(
-    d_full,
-    final_users,
-    on='user_id',
-    how='left'
-)
+# ======================
+# LOAD CSVs
+# ======================
+print("\nLoading CSV files...")
+users_df = pd.read_csv(USERS_FILE)
+items_df = pd.read_csv(ITEMS_FILE)
+d_full = pd.read_csv(D_FULL_FILE)
 
-# Merge the result with Final_items on job_id
-merged_final = pd.merge(
-    merged,
-    final_items,
-    on='job_id',
-    how='left'
-)
+# ======================
+# MERGE DATA
+# ======================
+print("Merging datasets...")
+merged = d_full.merge(users_df, on='user_id', how='left')
+merged = merged.merge(items_df, on='job_id', how='left')
+print(f"Merged shape: {merged.shape}")
 
-# Save the merged dataframe to a new CSV
-merged_final.to_csv('merged_complete.csv', index=False)
+# ======================
+# CREATE CSV DATASETS
+# ======================
+print("\nCreating CSV datasets...")
 
-print(f"Merge complete!")
-print(f"Original d_full rows: {len(d_full)}")
-print(f"Merged CSV rows: {len(merged_final)}")
-print(f"Total columns: {len(merged_final.columns)}")
-print(f"\nOutput saved to: merged_complete.csv")
-
-# ============================================
-# Create datasets with different label columns
-# ============================================
-
-# Create dataset with label_pref as label
-df_pref = merged_final.copy()
+# label_pref
+df_pref = merged.copy()
 df_pref = df_pref.rename(columns={'label_pref': 'label'})
-df_pref = df_pref.drop(columns=['label_qual', 'raw_match_score'])
+df_pref = df_pref.drop(columns=['label_qual', 'raw_match_score'], errors='ignore')
 
-# Create dataset with label_qual as label
-df_qual = merged_final[merged_final['label_pref'] == 1].copy()
+# label_qual
+df_qual = merged[merged['label_pref'] == 1].copy()
 df_qual = df_qual.rename(columns={'label_qual': 'label'})
-df_qual = df_qual.drop(columns=['label_pref', 'raw_match_score'])
+df_qual = df_qual.drop(columns=['label_pref', 'raw_match_score'], errors='ignore')
 
-# Save both datasets
-df_pref.to_csv('./data/d_full_label_pref.csv', index=False)
-df_qual.to_csv('./data/d_full_label_qual.csv', index=False)
+# 1. label_pref_text.csv
+df_pref_text = df_pref.copy()
+df_pref_text[TEXT_COLUMNS] = df_pref_text[TEXT_COLUMNS].fillna('')
+df_pref_text.to_csv(os.path.join(OUTPUT_FOLDER, 'label_pref_text.csv'), index=False)
 
-print("\n" + "="*50)
-print("Label split complete!")
-print("="*50)
+# 2. label_pref_no_text.csv
+df_pref_no_text = df_pref.drop(columns=TEXT_COLUMNS, errors='ignore')
+df_pref_no_text.to_csv(os.path.join(OUTPUT_FOLDER, 'label_pref_no_text.csv'), index=False)
 
-print(f"\nd_full_label_pref.csv:")
-print(f"  Rows: {len(df_pref)}")
-print(f"  Columns: {len(df_pref.columns)}")
-print(f"  Label class balance:")
-label_pref_counts = df_pref['label'].value_counts().sort_index()
-for label_value in [0, 1]:
-    count = label_pref_counts.get(label_value, 0)
-    percentage = (count / len(df_pref)) * 100
-    print(f"    Class {label_value}: {count:,} ({percentage:.2f}%)")
-print(f"  Class ratio (0:1): {label_pref_counts.get(0, 0) / max(label_pref_counts.get(1, 1), 1):.2f}:1")
+# 3. label_qual_text.csv
+df_qual_text = df_qual.copy()
+df_qual_text[TEXT_COLUMNS] = df_qual_text[TEXT_COLUMNS].fillna('')
+df_qual_text.to_csv(os.path.join(OUTPUT_FOLDER, 'label_qual_text.csv'), index=False)
 
-print(f"\nd_full_label_qual.csv:")
-print(f"  Rows: {len(df_qual)}")
-print(f"  Columns: {len(df_qual.columns)}")
-print(f"  Label class balance:")
-label_qual_counts = df_qual['label'].value_counts().sort_index()
-for label_value in [0, 1]:
-    count = label_qual_counts.get(label_value, 0)
-    percentage = (count / len(df_qual)) * 100
-    print(f"    Class {label_value}: {count:,} ({percentage:.2f}%)")
-print(f"  Class ratio (0:1): {label_qual_counts.get(0, 0) / max(label_qual_counts.get(1, 1), 1):.2f}:1")
+# 4. label_qual_no_text.csv
+df_qual_no_text = df_qual.drop(columns=TEXT_COLUMNS, errors='ignore')
+df_qual_no_text.to_csv(os.path.join(OUTPUT_FOLDER, 'label_qual_no_text.csv'), index=False)
 
-print("\nAll files saved successfully!")
+print("✓ 4 CSV datasets created successfully in folder:", OUTPUT_FOLDER)
+
+# ======================
+# GENERATE EMBEDDINGS
+# ======================
+print("\nLoading SentenceTransformer model...")
+model = SentenceTransformer('all-mpnet-base-v2')
+print("Model loaded successfully!")
+
+# ---- USERS EMBEDDINGS ----
+print("\nProcessing user embeddings...")
+unique_users = users_df.drop_duplicates('user_id').reset_index(drop=True)
+num_users = len(unique_users)
+num_user_columns = len(USER_COLUMNS)
+
+user_id_to_index = {uid: idx for idx, uid in enumerate(unique_users['user_id'])}
+np.save(os.path.join(EMBEDDING_FOLDER, 'user_id_to_index.npy'), user_id_to_index)
+print(f"Saved user_id_to_index.npy mapping for {num_users} users")
+
+user_embeddings_combined = np.zeros((num_users, num_user_columns, EMBEDDING_DIM), dtype=np.float32)
+
+for col_idx, col in enumerate(USER_COLUMNS):
+    print(f"  Generating embeddings for {col}...")
+    texts = unique_users[col].fillna('').astype(str).tolist()
+    embeddings = model.encode(texts, show_progress_bar=True, batch_size=64)
+    user_embeddings_combined[:, col_idx, :] = np.array(embeddings, dtype=np.float32)
+
+np.save(os.path.join(EMBEDDING_FOLDER, 'user_embeddings.npy'), user_embeddings_combined)
+print(f"Saved combined user embeddings: {user_embeddings_combined.shape}")
+
+# ---- JOB EMBEDDINGS ----
+print("\nProcessing job embeddings...")
+unique_jobs = items_df.drop_duplicates('job_id').reset_index(drop=True)
+num_jobs = len(unique_jobs)
+
+job_id_to_index = {jid: idx for idx, jid in enumerate(unique_jobs['job_id'])}
+np.save(os.path.join(EMBEDDING_FOLDER, 'job_id_to_index.npy'), job_id_to_index)
+print(f"Saved job_id_to_index.npy mapping for {num_jobs} jobs")
+
+texts = unique_jobs[ITEM_COLUMN].fillna('').astype(str).tolist()
+job_embeddings = model.encode(texts, show_progress_bar=True, batch_size=64)
+job_embeddings = np.array(job_embeddings, dtype=np.float32)
+
+np.save(os.path.join(EMBEDDING_FOLDER, 'job_embeddings.npy'), job_embeddings)
+print(f"Saved job embeddings: {job_embeddings.shape}")
+
+# ======================
+# VALIDATION
+# ======================
+print("\nVALIDATION: Loading embeddings to verify...")
+loaded_user_embeddings = np.load(os.path.join(EMBEDDING_FOLDER, 'user_embeddings.npy'))
+loaded_user_map = np.load(os.path.join(EMBEDDING_FOLDER, 'user_id_to_index.npy'), allow_pickle=True).item()
+test_uid = list(loaded_user_map.keys())[0]
+idx = loaded_user_map[test_uid]
+print(f"User {test_uid} embedding shape: {loaded_user_embeddings[idx].shape}")  # (6, 768)
+
+loaded_job_embeddings = np.load(os.path.join(EMBEDDING_FOLDER, 'job_embeddings.npy'))
+loaded_job_map = np.load(os.path.join(EMBEDDING_FOLDER, 'job_id_to_index.npy'), allow_pickle=True).item()
+test_jid = list(loaded_job_map.keys())[0]
+idx = loaded_job_map[test_jid]
+print(f"Job {test_jid} embedding shape: {loaded_job_embeddings[idx].shape}")  # (768,)
+
+print("\n✓ All embeddings saved and verified successfully!")
